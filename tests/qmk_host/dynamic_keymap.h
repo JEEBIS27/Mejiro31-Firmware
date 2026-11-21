@@ -1,0 +1,1 @@
+#define dynamic_keymap_get_keycode keycode_at_keymap_location
