@@ -233,6 +233,23 @@ async def check(path, all_up):
         assert host.reports[start:] == ([] if all_up else ka)
         await edge(16, False)
         assert host.reports[start:] == ka
+
+        async def chord(positions, expected):
+            start = len(host.reports)
+            for pos in positions:
+                await edge(pos, True)
+            for pos in positions:
+                await edge(pos, False)
+            assert host.reports[start:] == expected, (positions, host.reports[start:])
+
+        # QMK issue #6: exercise registered-verb resolution on the RP2040,
+        # including the adapter's preview and the resulting Undo.
+        await chord((14, 15, 16, 28, 40, 30, 43, 42, 11), [
+            report for letter in "ganbattekudasai"
+            for report in ((0, (ord(letter) - ord("a") + 4,)), ALL_UP)
+        ])
+        await chord((6,), [(0, (42,)), ALL_UP] * 9)
+        await chord((14, 16), ka)
         await tap(29, 0, 144)
         # Select the external backend using the factory Number-layer binding.
         await edge(29, True)

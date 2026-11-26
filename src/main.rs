@@ -378,7 +378,8 @@ async fn main(_spawner: Spawner) {
     stage[..len].copy_from_slice(store.image());
     studio::PUBLISH.signal((stage, len, epoch.get()));
     let settings = core::cell::RefCell::new(store);
-    static CORE1_STACK: StaticCell<Stack<32768>> = StaticCell::new();
+    // Registered-verb translation and preview can exceed 32 KiB on Cortex-M0+.
+    static CORE1_STACK: StaticCell<Stack<65536>> = StaticCell::new();
     spawn_core1(p.CORE1, CORE1_STACK.init_with(Stack::new), run_input);
     let stage = studio::APPLIED.wait().await;
 

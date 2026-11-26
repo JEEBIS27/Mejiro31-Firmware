@@ -196,7 +196,7 @@ class Board:
                 assert len(self.host.plover) == 2 and any(self.host.plover[0]) and not any(self.host.plover[1])
                 await self.edge(29, True)
                 await self.edge(29, False)
-                assert (0,(145,)) in self.host.reports, ("EN exit",self.host.reports)
+                assert self.host.reports == [], ("IME on EN exit",self.host.reports)
         elif name == "capacity":
             await self.capacity()
         elif name == "unlock":

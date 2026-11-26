@@ -32,7 +32,7 @@ static mji_engine_t engine;
 static m31_emit_fn sink;
 static void *sink_context;
 static uint8_t held[MJI_TOKEN_COUNT], owners[256];
-static bool mac_host, internal_steno;
+static bool mac_host, internal_steno, steno_sent_ime_on;
 static uint8_t keyboard_language, last_mods, replay_saved_mods;
 static uint64_t steno_held, plover_state;
 static bool replay_down[256];
@@ -227,13 +227,15 @@ static void key_output(void *context, uint8_t source, uint16_t code, bool down, 
         case MJI_MODE:
             if (down) {
                 bool entering = engine.base_layer == BASE;
-                bool ime_on_entry = entering && internal_steno && !MJI_EN_PROFILE;
+                bool jp_mejiro = internal_steno && !MJI_EN_PROFILE;
+                bool send_language = jp_mejiro && (entering || steno_sent_ime_on);
+                steno_sent_ime_on = entering && send_language;
                 if (entering) keyboard_language = config.language;
-                if (ime_on_entry) config.language = MJI_JAPANESE;
+                if (entering && jp_mejiro) config.language = MJI_JAPANESE;
                 if (!entering) config.language = keyboard_language;
                 mji_reset(&engine, entering ? STENO : BASE);
                 if (config.language != engine.layout.language) mji_set_layout(&engine, &config);
-                if (!entering || ime_on_entry) tap(config.language == MJI_JAPANESE ? KC_LNG1 : KC_LNG2);
+                if (send_language) tap(config.language == MJI_JAPANESE ? KC_LNG1 : KC_LNG2);
                 if (entering) m31_engine_flush();
             }
             return;
@@ -370,6 +372,7 @@ void m31_init(void) {
         .language = MJI_ENGLISH, .alt_enabled = true, .jis_host = false,
     };
     internal_steno = true;
+    steno_sent_ime_on = false;
     keyboard_language = MJI_ENGLISH;
     mac_host = false;
     mji_set_layout(&engine, &layout);

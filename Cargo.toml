@@ -17,7 +17,7 @@ name = "rmk_trace"
 path = "tests/rmk_trace.rs"
 
 [dependencies]
-mejiro-engine = { git = "https://github.com/JEEBIS27/Mejiro_Engine.git", rev = "53f8699e6cbeeb8fabe62ac7b7c3bed79041e999" }
+mejiro-engine = { git = "https://github.com/JEEBIS27/Mejiro_Engine.git", rev = "7bcb453e11a02d2858615a53b37f9dc1ebbc8d0c" }
 
 [target.'cfg(target_os = "none")'.dependencies]
 rmk = { version = "=0.9.0", default-features = false }
