@@ -250,6 +250,14 @@ async def check(path, all_up):
         ])
         await chord((6,), [(0, (42,)), ALL_UP] * 9)
         await chord((14, 16), ka)
+        def pressed(romaji):
+            return [report for letter in romaji
+                    for report in ((0, (ord(letter) - ord("a") + 4,)), ALL_UP)]
+
+        backspace = [(0, (42,)), ALL_UP]
+        await chord((2, 14, 16, 20, 19, 11), pressed("hanasu"))
+        await chord((16, 5, 11), backspace + pressed("shiteomou"))
+        await chord((6,), backspace * 5 + pressed("su"))
         await tap(29, 0, 144)
         # Select the external backend using the factory Number-layer binding.
         await edge(29, True)
@@ -273,7 +281,7 @@ async def check(path, all_up):
         assert host.plover[-2:] == [b"\x20" + bytes(7), bytes(8)]
         await tap(3, 0, 8)  # Japanese QWERTY E.
         print("PASS: UF2 USB enumeration, 31 keys, normal combos/Tap-Hold, "
-              "internal KA, external Plover HID and held-key mode exit")
+              "internal KA, postfix rewrite/Undo, external Plover HID and held-key mode exit")
 
     finally:
         sim.stop()
