@@ -79,7 +79,7 @@ impl<'a> Rule<'a> {
 pub fn valid(b: &[u8], rules: &mut RuleStore) -> bool {
     if !(RULES..=MAX).contains(&b.len())
         || b.len() != RULES + usize::from(b[11]) * RECORD
-        || b[0] > 7
+        || b[0] >> 3 > mejiro_engine::MAX_STROKE_DELAY
         || b[1] >= 18
         || b[2] >= 18
         || b[3] > 1

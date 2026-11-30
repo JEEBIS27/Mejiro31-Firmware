@@ -110,6 +110,7 @@ pub async fn serve<'a>(
                     p[4..12].copy_from_slice(b"M31WEB01");
                     p[12] = u8::from(cfg!(feature = "en-profile"));
                     p[13] = u8::from(cfg!(feature = "mac-host"));
+                    p[14] = mejiro_engine::MAX_STROKE_DELAY;
                 }
                 5..=8 => {
                     if op == 6 {

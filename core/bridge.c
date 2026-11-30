@@ -446,6 +446,7 @@ void m31_configure(const uint8_t *image, m31_emit_fn emit, void *context) {
     sink_context = context;
     memcpy(user_map, image + 16, sizeof user_map);
     internal_steno = (image[0] & 4) != 0;
+    m31_engine_set_stroke_delay(image[0] >> 3);
     mji_layout_config_t layout = engine.layout;
     layout.jis_host = (image[0] & 1) != 0;
     layout.alt_enabled = (image[0] & 2) != 0;

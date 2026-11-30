@@ -1207,7 +1207,7 @@ dependencies = [
 [[package]]
 name = "mejiro-engine"
 version = "0.2.0"
-source = "git+https://github.com/JEEBIS27/Mejiro_Engine.git?rev=67da8a2dd521867cbaed0e2fc792886f8dfc32fd#67da8a2dd521867cbaed0e2fc792886f8dfc32fd"
+source = "git+https://github.com/JEEBIS27/Mejiro_Engine.git?rev=1ebe47b05eb0007cda1c649a0e786601954ddec2#1ebe47b05eb0007cda1c649a0e786601954ddec2"
 
 [[package]]
 name = "mejiro31-rmk"

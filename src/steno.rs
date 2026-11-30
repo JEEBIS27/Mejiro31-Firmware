@@ -4,7 +4,7 @@
 use core::{cell::UnsafeCell, mem::MaybeUninit, slice, str};
 use mejiro_engine::{
     EXTERNAL_CAPACITY, Error, EventKind, HidEvent, Key, Mode, Output, RecordedEvent, Request,
-    Session, translate_with_rules,
+    Session, StrokeDelay, translate_with_rules,
 };
 
 unsafe extern "C" {
@@ -28,6 +28,7 @@ const EMPTY_EVENT: HidEvent = HidEvent {
 
 struct Adapter {
     session: Session<HISTORY>,
+    delay: StrokeDelay,
     history_units: [u32; HISTORY],
     history_len: usize,
     macro_units: [u32; SLOTS],
@@ -40,6 +41,7 @@ impl Adapter {
     const fn new() -> Self {
         Self {
             session: Session::new(),
+            delay: StrokeDelay::new(),
             history_units: [0; HISTORY],
             history_len: 0,
             macro_units: [0; SLOTS],
@@ -51,6 +53,7 @@ impl Adapter {
 
     fn reset(&mut self) {
         self.session.reset();
+        self.delay.clear();
         self.history_len = 0;
     }
 
@@ -121,6 +124,23 @@ impl Adapter {
     }
 
     fn process(&mut self, stroke: &str) {
+        let Ok(ready) = self
+            .delay
+            .accept(stroke, self.session.state(), |raw, state| {
+                translate_with_rules(raw, state, true, self.session.rules())
+            })
+        else {
+            return;
+        };
+        for stroke in ready.iter() {
+            self.emit_stroke(stroke);
+        }
+        if ready.flushed_by_enter() {
+            self.session.break_postfix();
+        }
+    }
+
+    fn emit_stroke(&mut self, stroke: &str) {
         self.flush();
         let Ok(preview) = self.session.preview(stroke, true) else {
             return;
@@ -167,9 +187,14 @@ impl Adapter {
                     }
                 }
             }
-            EventKind::Undo => {
-                for _ in 0..event.erase_units {
-                    unsafe { m31_steno_tap(0x2a) }; // Backspace
+            EventKind::Undo | EventKind::UndoRewrite => {
+                if event.kind == EventKind::UndoRewrite && !can_send(&event.output) {
+                    self.reset();
+                    return;
+                }
+                erase(event.erase_units);
+                if event.kind == EventKind::UndoRewrite {
+                    send_output(&event.output, &[]);
                 }
                 self.history_len = self.history_len.saturating_sub(1);
             }
@@ -178,7 +203,9 @@ impl Adapter {
                     self.reset();
                     return;
                 }
+                let units = event.inserted_units.map_or(units, u32::from);
                 let external = self.session.replayed_external();
+                erase(event.erase_units);
                 send_output(&event.output, external);
                 if let Some(ticket) = event.ticket {
                     if !event.output.is_empty() && self.session.acknowledge(ticket, units).is_err()
@@ -192,11 +219,18 @@ impl Adapter {
                 }
                 for i in 0..SLOTS {
                     if self.is_recording(i) {
-                        self.macro_units[i] += units;
+                        self.macro_units[i] =
+                            self.macro_units[i].saturating_sub(event.erase_units) + units;
                     }
                 }
             }
         }
+    }
+}
+
+fn erase(units: u32) {
+    for _ in 0..units {
+        unsafe { m31_steno_tap(0x2a) }; // Backspace
     }
 }
 
@@ -400,6 +434,15 @@ extern "C" fn m31_engine_init() {
             .session
             .process("#-n")
             .expect("initial romaji mode");
+        (*engine).session.set_postfix(true);
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn m31_engine_set_stroke_delay(depth: u8) {
+    let adapter = unsafe { &mut *ENGINE.as_ptr() };
+    if depth != adapter.delay.depth() && adapter.delay.set_depth(depth).is_ok() {
+        adapter.session.break_postfix();
     }
 }
 
@@ -441,6 +484,7 @@ pub(crate) fn load_dictionary(bytes: &[u8]) {
     use crate::profile::{RECORD, Rule};
     // The USB task validated the complete image before publishing it.
     let a = unsafe { &mut *ENGINE.as_ptr() };
+    a.delay.clear();
     a.session.clear_rules();
     a.history_len = 0;
     for record in bytes.chunks_exact(RECORD) {

@@ -125,6 +125,7 @@ impl Store {
         &self.active[..self.len]
     }
     pub fn save_flags(&mut self, flags: u8) {
+        let flags = (flags & 7) | (self.active[0] & !7);
         if flags == self.active[0] {
             return;
         }

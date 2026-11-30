@@ -264,6 +264,12 @@ def steno_cases(positions):
     yield "one-hand-switch", t.events
     t = StenoTrace()
     t.mode()
+    t.chord(2, 14, 16, 20, 19, 11)  # TKA-NA*  はなす
+    t.chord(16, 5, 11)              # AU-*     おもう
+    t.chord(6)                      # -U       Undo rewrite
+    yield "postfix-rewrite", t.events
+    t = StenoTrace()
+    t.mode()
     t.backend()
     t.chord(14,16)
     t.backend()
@@ -349,6 +355,12 @@ def main():
                 if name == "all-plover-switches":
                     assert len(plover) == 60
                     assert len(set(plover[::2])) == 30
+                if name == "postfix-rewrite":
+                    presses = [int(fields[3]) for line in actual if (fields := line.split())[1:3] == ["K", "0"] and len(fields) == 4]
+                    # hanasu, one BS, shiteomou, five BS, su.
+                    suffix = [11, 4, 17, 4, 22, 24, 42, 22, 11, 12, 23, 8,
+                              18, 16, 18, 24, *([42] * 5), 22, 24]
+                    assert presses[-len(suffix):] == suffix, (name, policy, presses)
                 if name == "KA-roll" and policy:
                     assert first_result != actual, (name, "both release policies looked identical")
                 if name == "all-plover-switches" and policy:
