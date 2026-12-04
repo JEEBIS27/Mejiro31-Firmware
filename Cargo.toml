@@ -1,6 +1,6 @@
 [package]
 name = "mejiro31-rmk"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 # tests/rmk_trace.rs is a host executable driven by tests/differential.py.
 autotests = false
@@ -17,7 +17,7 @@ name = "rmk_trace"
 path = "tests/rmk_trace.rs"
 
 [dependencies]
-mejiro-engine = { git = "https://github.com/JEEBIS27/Mejiro_Engine.git", rev = "1ebe47b05eb0007cda1c649a0e786601954ddec2" }
+mejiro-engine = { git = "https://github.com/JEEBIS27/Mejiro_Engine.git", tag = "v0.2.1" }
 
 [target.'cfg(target_os = "none")'.dependencies]
 rmk = { version = "=0.9.0", default-features = false }
