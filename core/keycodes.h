@@ -65,6 +65,8 @@ enum {
     KC_LCTL = 0x00e0,
     KC_LEFT = 0x0050,
     KC_LGUI = 0x00e3,
+    KC_INT4 = 0x008a, // Henkan
+    KC_INT5 = 0x008b, // Muhenkan
     KC_LNG1 = 0x0090,
     KC_LNG2 = 0x0091,
     KC_LPRN = 0x0226,

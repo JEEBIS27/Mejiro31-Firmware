@@ -120,6 +120,18 @@ fn check_studio_options() {
     }
     assert!(events.contains(&Mods(8)));
     assert_eq!(keys(&events), [80]); // Home becomes GUI+Left.
+    image[16..18].copy_from_slice(&0x0091u16.to_le_bytes());
+    image[22..24].copy_from_slice(&0x0090u16.to_le_bytes());
+    for (flag, expected) in [(0, [0x91, 0x90]), (0x80, [0x8b, 0x8a]), (0, [0x91, 0x90])] {
+        image[3] = (image[3] & 0x7f) | flag;
+        assert!(profile::valid(&image[..profile::RULES], &mut rules));
+        unsafe { m31_configure(image.as_ptr(), ignore, std::ptr::null_mut()) };
+        events.clear();
+        for (time, pos, down) in [(50, 0, true), (55, 0, false), (65, 3, true), (70, 3, false)] {
+            input.event(0, pos, down, time, &mut |out| events.push(out));
+        }
+        assert_eq!(keys(&events), expected);
+    }
     println!("PASS: Studio output options, gap events, shortcuts and legacy defaults");
 }
 

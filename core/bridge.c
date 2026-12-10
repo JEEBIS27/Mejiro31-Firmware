@@ -34,6 +34,7 @@ static void *sink_context;
 static uint8_t held[MJI_TOKEN_COUNT], owners[256];
 static bool mac_host, internal_steno, steno_sent_ime_on;
 static bool auto_ime = true;
+static bool conversion_keys;
 static uint8_t shortcut_home;
 static uint8_t modifier_rank;
 static uint8_t modifier_map[4];
@@ -280,7 +281,7 @@ static void key_output(void *context, uint8_t source, uint16_t code, bool down, 
             if (down) {
                 config.language = code == KC_LNG1 ? MJI_JAPANESE : MJI_ENGLISH;
                 mji_set_layout(&engine, &config);
-                tap(code);
+                tap(conversion_keys ? (code == KC_LNG1 ? KC_INT4 : KC_INT5) : code);
             }
             return;
     }
@@ -411,6 +412,7 @@ void m31_init(void) {
     m31_set_repeat(false, 200, 30);
     auto_ime = true;
     steno_gap = 0;
+    conversion_keys = false;
     shortcut_home = 0;
     set_modifier_order(0);
     m31_engine_init();
@@ -502,7 +504,8 @@ void m31_configure(const uint8_t *image, m31_emit_fn emit, void *context) {
     internal_steno = (image[0] & 4) != 0;
     m31_engine_set_stroke_delay(image[0] >> 3);
     m31_engine_set_release_symbols((image[3] >> 1) & 15);
-    shortcut_home = image[3] >> 5;
+    shortcut_home = (image[3] >> 5) & 3;
+    conversion_keys = (image[3] & 0x80) != 0;
     set_modifier_order((image[1] >> 5) | ((image[2] >> 5) << 3));
     mji_layout_config_t layout = engine.layout;
     layout.jis_host = (image[0] & 1) != 0;
