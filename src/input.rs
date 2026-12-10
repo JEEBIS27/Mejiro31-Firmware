@@ -11,6 +11,7 @@ pub enum Output {
     Bootloader,
     Plover([u8; 8]),
     SaveFlags(u8),
+    StenoGap(u8),
 }
 
 type Sink = unsafe extern "C" fn(*mut c_void, u8, u64, bool);
@@ -42,6 +43,7 @@ unsafe extern "C" fn dispatch<F: FnMut(Output)>(
         5 => Output::Bootloader,
         6 => Output::Plover(value.to_be_bytes()),
         7 => Output::SaveFlags(value as u8),
+        8 => Output::StenoGap(value as u8),
         _ => unreachable!(),
     };
     unsafe { (&mut *context.cast::<F>())(output) };

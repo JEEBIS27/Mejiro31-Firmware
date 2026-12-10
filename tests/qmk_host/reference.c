@@ -131,8 +131,8 @@ int main(int argc, char **argv) {
     keyboard_post_init_user();
     for (int i = 1; i < argc; ++i)
         if (!strcmp(argv[i], "--all-up")) mejiro_first_up_chord_send = false;
-    assert(ready && input.timing.combo_ms == 150 && input.timing.continuation_ms == 50 &&
-           input.timing.long_hold_ms == 300);
+    assert(ready && input.timing.combo_ms == 100 && input.timing.continuation_ms == 50 &&
+           input.timing.long_hold_ms == 500);
     unsigned row, col, down;
     while (scanf("%" SCNu32 " %u %u %u", &clock_ms, &row, &col, &down) == 4) {
         if (row == 4) {

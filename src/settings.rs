@@ -96,7 +96,7 @@ impl Store {
                 continue;
             }
             let seq = num(&h, 4);
-            let entry = if &h[..4] == b"M31F" && crc32(&h[..16]) == num(&h, 16) && h[12] <= 7 {
+            let entry = if &h[..4] == b"M31F" && crc32(&h[..16]) == num(&h, 16) && h[12] < 64 {
                 Some((num(&h, 8), h[12]))
             } else if &h[..4] == b"M31B" && seq == !num(&h, 8) {
                 match &h[12..16] {
@@ -112,7 +112,7 @@ impl Store {
                     s.journal = Some((slot, seq));
                 }
                 if generation == s.generation && selected.is_none_or(|old| newer(seq, old)) {
-                    flags = value;
+                    flags = (flags & !7) | (value & 7);
                     selected = Some(seq);
                 }
             }

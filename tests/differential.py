@@ -89,7 +89,7 @@ def scenarios(positions, pairs):
             *[press(5*i, key) for i, key in enumerate(order)], tick(150),
             *[release(200+i, key) for i, key in enumerate(order)],
         ]
-    for delta in (149, 150, 151):
+    for delta in (99, 100, 101):
         yield f"combo-deadline-{delta}", [press(0, 3), tick(delta), press(delta, 15),
                                             release(200, 3), release(205, 15)]
     for delta in (49, 50, 51):
@@ -97,7 +97,7 @@ def scenarios(positions, pairs):
                                                tick(20+delta), press(20+delta, 3),
                                                release(150, 15), release(160, 3)]
     for key in (28, 30, 42, 43, 29):
-        for delta in (149, 150, 151, 299, 300, 301):
+        for delta in (99, 100, 101, 499, 500, 501):
             yield f"tap-hold-{key}-{delta}", [
                 press(0, key), tick(delta), release(delta, key), tick(400),
             ]
@@ -133,7 +133,7 @@ def scenarios(positions, pairs):
         time = 0
         events = []
         for _ in range(40):
-            time += rng.choice([1, 7, 49, 50, 51, 149, 150, 151, 299, 300, 301])
+            time += rng.choice([1, 7, 49, 50, 51, 99, 100, 101, 499, 500, 501])
             if held and (len(held) >= 7 or rng.random() < 0.45):
                 key = rng.choice(sorted(held))
                 held.remove(key)
@@ -293,6 +293,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mejiro-rmk-diff-") as tmp:
         build = Path(tmp)
         compile_drivers(qmk_root, kb, build)
+        subprocess.run([build / "rmk", "--studio-check"], check=True)
         pairs = [tuple(map(int, line.split())) for line in subprocess.check_output(
             [build / "qmk", "--pairs"], text=True).splitlines()]
         assert len(set(pairs)) == len(pairs) == 26
@@ -306,7 +307,7 @@ def main():
                 if states and states[-1] != released:
                     raise AssertionError(f"{name}: stuck output on {page}: {states[-1]}")
             if name == "interleaved-E-X-C":
-                assert actual == ["20 K 0 144", "20 K 0", "60 K 0 7", "220 K 0 7 27",
+                assert actual == ["20 K 0 144", "20 K 0", "60 K 0 7", "200 K 0 7 27",
                                   "220 K 0 27", "222 K 0"]
             if name.startswith("number-function-consumer-"):
                 assert any(" C " in line for line in actual), name
@@ -348,6 +349,14 @@ def main():
             first_result = None
             for policy in ((), ("--all-up",)):
                 expected, actual = (run_trace(build / driver, events, *policy) for driver in ("qmk", "rmk"))
+                if name in ("all-plover-switches", "held-mode-boundary-True", "steno-shortcut-boundary-True"):
+                    # RMK restores the layout after Plover without sending a host IME key.
+                    exits = {t for t, pos, down in events if pos == 29 and not down}
+                    [off] = [i for i, report in enumerate(expected)
+                             if report.endswith(" K 0 145") and int(report.split()[0]) in exits]
+                    exit_time = expected[off].split()[0]
+                    assert expected[off + 1] == f"{exit_time} K 0"
+                    expected = expected[:off] + expected[off + 2:]
                 assert expected == actual, (name, policy, expected, actual)
                 plover = [line.split()[-1] for line in actual if " P " in line]
                 if plover:

@@ -33,6 +33,12 @@ static m31_emit_fn sink;
 static void *sink_context;
 static uint8_t held[MJI_TOKEN_COUNT], owners[256];
 static bool mac_host, internal_steno, steno_sent_ime_on;
+static bool auto_ime = true;
+static uint8_t shortcut_home;
+static uint8_t modifier_rank;
+static uint8_t modifier_map[4];
+static uint8_t steno_gap;
+static const uint8_t steno_gaps[] = {0, 2, 5, 10};
 static uint8_t keyboard_language, last_mods, replay_saved_mods;
 static uint64_t steno_held, plover_state;
 static bool replay_down[256];
@@ -79,11 +85,36 @@ static void sync_shortcut(void) {
     shortcut_active = active;
 }
 
-static uint8_t platform_mods(uint8_t mods) {
-    // Swap Ctrl and GUI on each side for the macOS profile.
-    if (!mac_host) return mods;
-    return (mods & 0x66) | ((mods & 0x11) << 3) | ((mods & 0x88) >> 3);
+static void set_modifier_order(uint8_t rank) {
+    modifier_rank = rank;
+    if (!rank) return;
+    uint8_t remaining[] = {0, 1, 2, 3};
+    const uint8_t factorial[] = {6, 2, 1, 1};
+    --rank;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint8_t index = rank / factorial[i];
+        rank %= factorial[i];
+        modifier_map[i] = remaining[index];
+        for (unsigned j = index; j + 1 < 4 - i; ++j) remaining[j] = remaining[j + 1];
+    }
 }
+
+static uint8_t remap_mods(uint8_t mods, bool inverse) {
+    if (!modifier_rank) {
+        // Swap Ctrl and GUI on each side for the macOS profile.
+        return mac_host ? (mods & 0x66) | ((mods & 0x11) << 3) | ((mods & 0x88) >> 3) : mods;
+    }
+    uint8_t mapped = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint8_t from = inverse ? modifier_map[i] : i;
+        uint8_t to = inverse ? i : modifier_map[i];
+        mapped |= ((mods >> from) & 0x11) << to;
+    }
+    return mapped;
+}
+
+static uint8_t platform_mods(uint8_t mods) { return remap_mods(mods, false); }
+static uint8_t logical_mods(uint8_t mods) { return remap_mods(mods, true); }
 
 static void mods_output(void *context, uint8_t mods) {
     (void)context;
@@ -157,14 +188,20 @@ static bool decode(void *context, uint16_t code, mji_key_t *key) {
 
 static mji_stroke_t encode(void *context, mji_stroke_t stroke, uint8_t mods) {
     (void)context;
-    if (mac_host && (stroke.code == KC_HOME || stroke.code == KC_END)) {
-        bool doc = platform_mods((mods & ~stroke.clear_mods) | stroke.mods) & 0x88;
+    bool apple_home = shortcut_home == 2 || (!shortcut_home && mac_host);
+    if (apple_home && (stroke.code == KC_HOME || stroke.code == KC_END)) {
+        uint8_t effective = (mods & ~stroke.clear_mods) | stroke.mods;
+        bool doc = modifier_rank || shortcut_home ? (effective & logical_mods(0x88)) != 0 : (platform_mods(effective) & 0x88) != 0;
         stroke.code = stroke.code == KC_HOME ? (doc ? KC_UP : KC_LEFT) : (doc ? KC_DOWN : KC_RIGHT);
-        stroke.mods |= 1;
-        if (doc) {
+        uint8_t gui = logical_mods(0x08);
+        if (doc && !modifier_rank && !shortcut_home) {
             stroke.mods &= ~0x88;
             stroke.clear_mods |= 0x88;
+        } else if (doc) {
+            stroke.mods &= ~logical_mods(0x88);
+            stroke.clear_mods |= logical_mods(0x88);
         }
+        stroke.mods |= gui;
     }
     return stroke;
 }
@@ -228,7 +265,7 @@ static void key_output(void *context, uint8_t source, uint16_t code, bool down, 
             if (down) {
                 bool entering = engine.base_layer == BASE;
                 bool jp_mejiro = internal_steno && !MJI_EN_PROFILE;
-                bool send_language = jp_mejiro && (entering || steno_sent_ime_on);
+                bool send_language = auto_ime && jp_mejiro && (entering || steno_sent_ime_on);
                 steno_sent_ime_on = entering && send_language;
                 if (entering) keyboard_language = config.language;
                 if (entering && jp_mejiro) config.language = MJI_JAPANESE;
@@ -284,26 +321,39 @@ static void raw_tap(uint8_t code) {
     raw_usage(code, false);
 }
 
-void m31_steno_tap(uint16_t code) {
+static void steno_tap(uint16_t code, bool force_jis) {
     mji_key_t key;
     if (!decode(NULL, code, &key)) return;
     mji_layout_config_t layout = engine.layout;
     layout.alt_enabled = false;
+    if (force_jis) layout.jis_host = true;
     mji_stroke_t stroke = mji_layout_resolve(&layout, key, STENO, 0);
+    if (force_jis) {
+        // Shift+0 is the physical kana を key on a JIS host.
+        if (code == 0x0227) stroke = (mji_stroke_t){KC_0, 2, 0};
+        stroke.clear_mods = UINT8_MAX;
+    }
     uint8_t saved = last_mods;
-    stroke.mods = platform_mods(stroke.mods);
-    stroke.clear_mods = platform_mods(stroke.clear_mods);
-    stroke = encode(NULL, stroke, platform_mods(saved));
-    raw_mods(platform_mods((platform_mods(saved) & ~stroke.clear_mods) | stroke.mods));
+    stroke.mods = logical_mods(stroke.mods);
+    stroke.clear_mods = logical_mods(stroke.clear_mods);
+    uint8_t logical_saved = logical_mods(saved);
+    stroke = encode(NULL, stroke, logical_saved);
+    raw_mods(platform_mods((logical_saved & ~stroke.clear_mods) | stroke.mods));
     raw_tap((uint8_t)stroke.code);
     raw_mods(saved);
+    if (steno_gap) send(M31_STENO_GAP, steno_gap, false);
 }
+
+void m31_steno_tap(uint16_t code) { steno_tap(code, false); }
+void m31_steno_jis_tap(uint16_t code) { steno_tap(code, true); }
 
 void m31_steno_ascii_tap(uint16_t code) {
     uint8_t mods = code >> 8;
-    if (mods) raw_mods(last_mods | mods);
+    uint8_t saved = last_mods;
+    if (mods) raw_mods(saved | mods);
     raw_tap((uint8_t)code);
-    if (mods) raw_mods(last_mods & ~mods);
+    if (mods) raw_mods(saved);
+    if (steno_gap) send(M31_STENO_GAP, steno_gap, false);
 }
 
 void m31_replay_begin(void) {
@@ -359,11 +409,15 @@ void m31_factory_map(uint8_t *bytes) {
 void m31_init(void) {
     m31_factory_map((uint8_t *)user_map);
     m31_set_repeat(false, 200, 30);
+    auto_ime = true;
+    steno_gap = 0;
+    shortcut_home = 0;
+    set_modifier_order(0);
     m31_engine_init();
     m31_set_first_up(true);
     mji_callbacks_t cb = {.lookup = lookup, .key = key_output, .mods = mods_output, .clear = clear, .decode = decode, .encode = encode};
     // Factory timing in milliseconds, from the production Mejiro31 config.h.
-    mji_timing_t timing = {.combo_ms = 150, .continuation_ms = 50, .long_hold_ms = 300};
+    mji_timing_t timing = {.combo_ms = 100, .continuation_ms = 50, .long_hold_ms = 500};
     mji_init(&engine, physical_pairs, sizeof physical_pairs / sizeof *physical_pairs, timing, BASE, cb, NULL);
     mji_layout_config_t layout = {
         .maps = {MJI_LAYOUT_MAP(mji_layout_graphite), MJI_LAYOUT_MAP(mji_layout_qwerty)},
@@ -447,16 +501,24 @@ void m31_configure(const uint8_t *image, m31_emit_fn emit, void *context) {
     memcpy(user_map, image + 16, sizeof user_map);
     internal_steno = (image[0] & 4) != 0;
     m31_engine_set_stroke_delay(image[0] >> 3);
+    m31_engine_set_release_symbols((image[3] >> 1) & 15);
+    shortcut_home = image[3] >> 5;
+    set_modifier_order((image[1] >> 5) | ((image[2] >> 5) << 3));
     mji_layout_config_t layout = engine.layout;
     layout.jis_host = (image[0] & 1) != 0;
     layout.alt_enabled = (image[0] & 2) != 0;
-    layout.maps[0] = web_layouts[image[1]];
-    layout.maps[1] = web_layouts[image[2]];
+    layout.maps[0] = web_layouts[image[1] & 31];
+    layout.maps[1] = web_layouts[image[2] & 31];
     mji_set_layout(&engine, &layout);
     engine.timing = (mji_timing_t){image[4] | image[5] << 8, image[6] | image[7] << 8,
                                    image[8] | image[9] << 8};
-    m31_set_first_up(image[3] != 0);
-    mac_host = (image[10] >> 1) == 0 ? MJI_MAC_DEFAULT : (image[10] >> 1) == 2;
+    m31_set_first_up((image[3] & 1) != 0);
+    uint8_t options = image[10];
+    uint8_t host = (options >> 1) & 3;
+    mac_host = host == 0 ? MJI_MAC_DEFAULT : host == 2;
+    auto_ime = (options & 0x10) == 0;
+    steno_gap = steno_gaps[options >> 6];
+    m31_engine_set_output((options & 8) != 0, (options & 0x20) != 0);
     m31_set_repeat((image[10] & 1) != 0, image[12] | image[13] << 8, image[14] | image[15] << 8);
     sink = NULL;
     sink_context = NULL;

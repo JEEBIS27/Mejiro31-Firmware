@@ -3,13 +3,14 @@
 //! entry points. The C output hooks emit HID directly and do not reenter them.
 use core::{cell::UnsafeCell, mem::MaybeUninit, slice, str};
 use mejiro_engine::{
-    EXTERNAL_CAPACITY, Error, EventKind, HidEvent, Key, Mode, Output, RecordedEvent, Request,
-    Session, StrokeDelay, translate_with_rules,
+    DelayDisposition, EXTERNAL_CAPACITY, Error, EventKind, HidEvent, Key, Mode, Output,
+    RecordedEvent, Request, Session, StrokeDelay, delay_disposition, translate_with_rules,
 };
 
 unsafe extern "C" {
     fn m31_steno_tap(code: u16);
     fn m31_steno_ascii_tap(code: u16);
+    fn m31_steno_jis_tap(code: u16);
     fn m31_steno_jis() -> bool;
     fn m31_replay_begin();
     fn m31_replay_hid(page: u16, usage: u16, mods: u8, kind: u8);
@@ -28,7 +29,9 @@ const EMPTY_EVENT: HidEvent = HidEvent {
 
 struct Adapter {
     session: Session<HISTORY>,
+    mode: Mode,
     delay: StrokeDelay,
+    release_symbols: u8,
     history_units: [u32; HISTORY],
     history_len: usize,
     macro_units: [u32; SLOTS],
@@ -41,7 +44,9 @@ impl Adapter {
     const fn new() -> Self {
         Self {
             session: Session::new(),
+            mode: Mode::Romaji,
             delay: StrokeDelay::new(),
+            release_symbols: 0,
             history_units: [0; HISTORY],
             history_len: 0,
             macro_units: [0; SLOTS],
@@ -124,6 +129,13 @@ impl Adapter {
     }
 
     fn process(&mut self, stroke: &str) {
+        if self.releases_held_strokes(stroke) {
+            for pending in self.delay.flush().iter() {
+                self.emit_stroke(pending);
+            }
+            self.emit_stroke(stroke);
+            return;
+        }
         let Ok(ready) = self
             .delay
             .accept(stroke, self.session.state(), |raw, state| {
@@ -138,6 +150,26 @@ impl Adapter {
         if ready.flushed_by_enter() {
             self.session.break_postfix();
         }
+    }
+
+    fn releases_held_strokes(&self, stroke: &str) -> bool {
+        if self.release_symbols == 0 || self.delay.depth() == 0 {
+            return false;
+        }
+        let translate =
+            |raw: &str, state| translate_with_rules(raw, state, true, self.session.rules());
+        let state = self
+            .delay
+            .pending()
+            .try_fold(self.session.state(), |state, pending| {
+                translate(pending, state).map(|translation| translation.next)
+            });
+        state.is_ok_and(|state| {
+            translate(stroke, state).is_ok_and(|translation| {
+                delay_disposition(stroke, state, &translation) == DelayDisposition::Text
+                    && punctuation(&translation, self.release_symbols)
+            })
+        })
     }
 
     fn emit_stroke(&mut self, stroke: &str) {
@@ -158,7 +190,7 @@ impl Adapter {
         }
         let units = match request {
             Request::Output => {
-                if !can_send(&preview.output) {
+                if !can_send(&preview.output, self.mode) {
                     return;
                 }
                 self.kana_units(stroke, preview.next.pending_sokuon())
@@ -173,10 +205,10 @@ impl Adapter {
             result = self.session.process(stroke);
         }
         let Ok(event) = result else { return };
-        // The keyboard drives a Japanese IME in romaji. Apply any hand-mode
-        // transition, then restore romaji if the stroke toggled the typing mode.
-        if self.session.state().mode != Mode::Romaji {
-            self.session.process("#-n").expect("restore romaji");
+        if self.session.state().mode != self.mode {
+            self.session
+                .process("#-n")
+                .expect("restore configured typing mode");
         }
         match event.kind {
             EventKind::Control => {
@@ -188,25 +220,25 @@ impl Adapter {
                 }
             }
             EventKind::Undo | EventKind::UndoRewrite => {
-                if event.kind == EventKind::UndoRewrite && !can_send(&event.output) {
+                if event.kind == EventKind::UndoRewrite && !can_send(&event.output, self.mode) {
                     self.reset();
                     return;
                 }
                 erase(event.erase_units);
                 if event.kind == EventKind::UndoRewrite {
-                    send_output(&event.output, &[]);
+                    send_output(&event.output, &[], self.mode);
                 }
                 self.history_len = self.history_len.saturating_sub(1);
             }
             EventKind::Emit => {
-                if !can_send(&event.output) {
+                if !can_send(&event.output, self.mode) {
                     self.reset();
                     return;
                 }
                 let units = event.inserted_units.map_or(units, u32::from);
                 let external = self.session.replayed_external();
                 erase(event.erase_units);
-                send_output(&event.output, external);
+                send_output(&event.output, external, self.mode);
                 if let Some(ticket) = event.ticket {
                     if !event.output.is_empty() && self.session.acknowledge(ticket, units).is_err()
                     {
@@ -226,6 +258,18 @@ impl Adapter {
             }
         }
     }
+}
+
+fn punctuation(translation: &mejiro_engine::Translation, mask: u8) -> bool {
+    let mut chars = translation.output.text.as_str().chars().rev();
+    let bit = match chars.next() {
+        Some(',' | '、' | '，' | '､') => 1,
+        Some('.' | '。' | '．' | '｡') => 2,
+        Some('!' | '！') => 4,
+        Some('?' | '？') => 8,
+        _ => return false,
+    };
+    mask & bit != 0 && (bit > 2 || !chars.next().is_some_and(char::is_numeric))
 }
 
 fn erase(units: u32) {
@@ -267,12 +311,25 @@ fn ime_sequence(c: char) -> Option<&'static str> {
     })
 }
 
-fn can_send(output: &Output) -> bool {
+fn glyph_keys(c: char, mode: Mode) -> Option<&'static str> {
+    if mode != Mode::Jis {
+        return ime_sequence(c);
+    }
+    match c {
+        '・' => Some("?"),
+        '「' => Some("{"),
+        '」' => Some("}"),
+        '　' => Some(" "),
+        _ => None,
+    }
+}
+
+fn can_send(output: &Output, mode: Mode) -> bool {
     output
         .text
         .as_str()
         .chars()
-        .all(|c| c != '\0' && (c.is_ascii() || ime_sequence(c).is_some()))
+        .all(|c| c != '\0' && (c.is_ascii() || glyph_keys(c, mode).is_some()))
         && output.operations().iter().all(|op| op.key != Key::None)
 }
 
@@ -340,19 +397,28 @@ fn send_ascii(c: u8) {
     }
 }
 
-fn send_text(text: &str) {
+fn send_text(text: &str, mode: Mode) {
+    let send = |byte| {
+        if mode == Mode::Jis {
+            if let Some(code) = ascii_code(byte) {
+                unsafe { m31_steno_jis_tap(code) };
+            }
+        } else {
+            send_ascii(byte);
+        }
+    };
     for c in text.chars() {
         if c.is_ascii() {
-            send_ascii(c as u8);
-        } else if let Some(keys) = ime_sequence(c) {
+            send(c as u8);
+        } else if let Some(keys) = glyph_keys(c, mode) {
             for byte in keys.bytes() {
-                send_ascii(byte);
+                send(byte);
             }
         }
     }
 }
 
-fn send_operation(key: Key) {
+fn send_operation(key: Key, mode: Mode) {
     let code = match key {
         Key::Return => 0x28,
         Key::Space => 0x2c,
@@ -380,11 +446,17 @@ fn send_operation(key: Key) {
         Key::ImeOff => 0x91,
         Key::SelectAlternateSystem | Key::None => return,
     };
-    unsafe { m31_steno_tap(code) };
+    unsafe {
+        if mode == Mode::Jis && key == Key::Shift0 {
+            m31_steno_jis_tap(code);
+        } else {
+            m31_steno_tap(code);
+        }
+    }
 }
 
 // Engine-owned replay anchors are UTF-8 boundaries between semantic operations.
-fn send_output(output: &Output, external: &[RecordedEvent]) {
+fn send_output(output: &Output, external: &[RecordedEvent], mode: Mode) {
     let mut from = 0;
     let mut events = external.iter().peekable();
     let text = output.text.as_str();
@@ -394,18 +466,18 @@ fn send_output(output: &Output, external: &[RecordedEvent]) {
     for index in 0..=output.operations().len() {
         while let Some(record) = events.next_if(|e| usize::from(e.operation_index) == index) {
             let offset = usize::from(record.byte_offset);
-            send_text(&text[from..offset]);
+            send_text(&text[from..offset], mode);
             from = offset;
             let e = record.event;
             unsafe { m31_replay_hid(e.page.into(), e.usage, e.mods, e.kind) };
         }
         if let Some(op) = output.operations().get(index) {
-            send_text(&text[from..op.byte_offset]);
+            send_text(&text[from..op.byte_offset], mode);
             from = op.byte_offset;
-            send_operation(op.key);
+            send_operation(op.key, mode);
         }
     }
-    send_text(&text[from..]);
+    send_text(&text[from..], mode);
     if !external.is_empty() {
         unsafe { m31_replay_end() };
     }
@@ -443,6 +515,26 @@ extern "C" fn m31_engine_set_stroke_delay(depth: u8) {
     let adapter = unsafe { &mut *ENGINE.as_ptr() };
     if depth != adapter.delay.depth() && adapter.delay.set_depth(depth).is_ok() {
         adapter.session.break_postfix();
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn m31_engine_set_release_symbols(mask: u8) {
+    unsafe { &mut *ENGINE.as_ptr() }.release_symbols = mask;
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn m31_engine_set_output(eager_sokuon: bool, jis_kana: bool) {
+    let adapter = unsafe { &mut *ENGINE.as_ptr() };
+    adapter.session.set_eager_romaji_sokuon(eager_sokuon);
+    let mode = if jis_kana { Mode::Jis } else { Mode::Romaji };
+    if mode != adapter.mode {
+        adapter.mode = mode;
+        adapter
+            .session
+            .set_typing_mode(mode)
+            .expect("configure typing mode");
+        adapter.reset();
     }
 }
 

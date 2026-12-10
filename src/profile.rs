@@ -19,11 +19,11 @@ pub fn factory(out: &mut Image, internal: bool) {
         u8::from(!cfg!(feature = "en-profile")),
         0,
         u8::from(!cfg!(feature = "all-up")),
-        150,
+        100,
         0,
         50,
         0,
-        44,
+        244,
         1,
         0,
         0,
@@ -80,10 +80,12 @@ pub fn valid(b: &[u8], rules: &mut RuleStore) -> bool {
     if !(RULES..=MAX).contains(&b.len())
         || b.len() != RULES + usize::from(b[11]) * RECORD
         || b[0] >> 3 > mejiro_engine::MAX_STROKE_DELAY
-        || b[1] >= 18
-        || b[2] >= 18
-        || b[3] > 1
-        || b[10] > 5
+        || (b[1] & 31) >= 18
+        || (b[2] & 31) >= 18
+        || (b[2] & 0x80) != 0
+        || ((b[1] >> 5) | ((b[2] >> 5) << 3)) > 24
+        || b[3] >> 5 > 2
+        || (b[10] & 7) > 5
         || !(1..=1000).contains(&word(b, 4))
         || !(1..=1000).contains(&word(b, 6))
         || !(word(b, 6) + 1..=2000).contains(&word(b, 8))

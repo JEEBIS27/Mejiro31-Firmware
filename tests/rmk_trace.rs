@@ -2,6 +2,9 @@
 // Exercise the firmware's Rust FFI adapter and the actual report packer.
 #[path = "../src/input.rs"]
 mod input;
+#[allow(dead_code)]
+#[path = "../src/profile.rs"]
+mod profile;
 #[allow(dead_code)] // The USB descriptor and reconnect snapshot are used on the board.
 #[path = "../src/report.rs"]
 mod report;
@@ -37,7 +40,94 @@ fn print_packet(time: u32, packet: Packet) {
     }
 }
 
+fn check_studio_options() {
+    use input::Output::{self, Key, Mods, StenoGap};
+    use std::ffi::c_void;
+
+    unsafe extern "C" {
+        fn m31_configure(
+            image: *const u8,
+            emit: unsafe extern "C" fn(*mut c_void, u8, u64, bool),
+            context: *mut c_void,
+        );
+    }
+    unsafe extern "C" fn ignore(_: *mut c_void, _: u8, _: u64, _: bool) {}
+
+    let exercise = |options, chords: &[&[u8]]| {
+        let mut image = [0; profile::MAX];
+        profile::factory(&mut image, true);
+        assert_eq!(
+            [
+                profile::word(&image, 4),
+                profile::word(&image, 6),
+                profile::word(&image, 8)
+            ],
+            [100, 50, 500]
+        );
+        image[10] = options;
+        let mut rules = mejiro_engine::RuleStore::new();
+        assert!(profile::valid(&image[..profile::RULES], &mut rules));
+        let mut input = unsafe { input::Input::new() };
+        unsafe { m31_configure(image.as_ptr(), ignore, std::ptr::null_mut()) };
+        let mut events = Vec::new();
+        let mut time = 0;
+        for chord in chords {
+            for down in [true, false] {
+                for &pos in *chord {
+                    time += 11;
+                    input.event(pos / 12, pos % 12, down, time, &mut |out| events.push(out));
+                }
+            }
+        }
+        events
+    };
+    let keys = |events: &[Output]| {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Key {
+                    usage,
+                    pressed: true,
+                } => Some(*usage),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let eager = exercise(8 | 16 | (2 << 6), &[&[29], &[14, 16, 40, 41]]);
+    assert_eq!(keys(&eager), [14, 4, 15, 23, 22, 24]); // kaltsu, no automatic LANG1
+    assert_eq!(
+        eager.iter().filter(|event| **event == StenoGap(5)).count(),
+        6
+    );
+    let kana = exercise(32 | 16, &[&[29], &[14, 16]]);
+    assert_eq!(keys(&kana), [23]); // か is T on a JIS kana keyboard.
+    let default = exercise(0, &[&[29], &[14, 16, 40, 41]]);
+    assert_eq!(keys(&default), [144, 14, 4]); // LANG1 and ka; the っ stays pending.
+    assert!(!default.iter().any(|event| matches!(event, StenoGap(_))));
+    let mut image = [0; profile::MAX];
+    profile::factory(&mut image, true);
+    image[1] |= 2 << 5; // Rank 2 swaps Alt and GUI only.
+    image[3] |= 2 << 5; // Mac-style Home and End, even with the standard OS profile.
+    image[16..18].copy_from_slice(&0x00e2u16.to_le_bytes());
+    image[22..24].copy_from_slice(&0x004au16.to_le_bytes());
+    let mut rules = mejiro_engine::RuleStore::new();
+    assert!(profile::valid(&image[..profile::RULES], &mut rules));
+    let mut input = unsafe { input::Input::new() };
+    unsafe { m31_configure(image.as_ptr(), ignore, std::ptr::null_mut()) };
+    let mut events = Vec::new();
+    for (time, pos, down) in [(0, 0, true), (5, 0, false), (15, 3, true), (20, 3, false)] {
+        input.event(0, pos, down, time, &mut |out| events.push(out));
+    }
+    assert!(events.contains(&Mods(8)));
+    assert_eq!(keys(&events), [80]); // Home becomes GUI+Left.
+    println!("PASS: Studio output options, gap events, shortcuts and legacy defaults");
+}
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--studio-check") {
+        check_studio_options();
+        return;
+    }
     // This single-threaded executable owns the only engine instance.
     let mut input = unsafe { input::Input::new() };
     input.set_mac(std::env::args().any(|arg| arg == "--mac"));

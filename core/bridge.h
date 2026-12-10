@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 // The scanner owns the single engine. All callbacks run synchronously, in order.
-enum m31_output { M31_KEY, M31_MODS, M31_CONSUMER, M31_SYSTEM, M31_CLEAR, M31_BOOTLOADER, M31_PLOVER, M31_SAVE_FLAGS };
+enum m31_output { M31_KEY, M31_MODS, M31_CONSUMER, M31_SYSTEM, M31_CLEAR, M31_BOOTLOADER, M31_PLOVER, M31_SAVE_FLAGS, M31_STENO_GAP };
 typedef void (*m31_emit_fn)(void *context, uint8_t kind, uint64_t value, bool pressed);
 
 void m31_init(void);

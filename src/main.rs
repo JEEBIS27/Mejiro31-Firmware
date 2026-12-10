@@ -289,6 +289,11 @@ async fn write_reports<'a>(
                     settings.borrow_mut().save_flags(flags);
                 }
             }
+            Either4::Second((_, Output::StenoGap(ms))) => {
+                if connected {
+                    Timer::after_millis(u64::from(ms)).await;
+                }
+            }
             Either4::Second((_, event)) => {
                 if let Output::Plover(keys) = event {
                     plover_keys.set(keys);

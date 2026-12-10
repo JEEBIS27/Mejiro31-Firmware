@@ -111,6 +111,8 @@ pub async fn serve<'a>(
                     p[12] = u8::from(cfg!(feature = "en-profile"));
                     p[13] = u8::from(cfg!(feature = "mac-host"));
                     p[14] = mejiro_engine::MAX_STROKE_DELAY;
+                    p[15] = 0x0f; // Supported stroke-delay punctuation bits.
+                    p[16] = 0x1f; // Eager sokuon, auto IME, JIS kana, output gap, shortcuts.
                 }
                 5..=8 => {
                     if op == 6 {
