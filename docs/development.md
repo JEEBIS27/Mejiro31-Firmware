@@ -21,6 +21,10 @@
 
 標準UF2の初期値はFirst Upです。`mejiro31-rmk-all-up.uf2` は初期値がAll Upです。保存済みの設定はどちらのUF2でも優先します。
 
+## 配布バージョン
+
+正式版の番号はGitHubのリリースタグで管理します。初回の正式版は `v0.1.0` です。配布済みのUF2を再現できるよう、この版のCargoパッケージのバージョンはビルド時の `0.1.1` を使用しています。再ビルドしたUF2は `sha256sum -c SHA256SUMS` で照合できます。
+
 ## ビルドとテスト
 
 Rust 1.98.1、`thumbv6m-none-eabi` ターゲット、Arm GNU Toolchain、elf2uf2-rs、Makeを使います。差分テストでは比較元のQMKコミットをチェックアウトした作業コピーを使います。差分テストにはPython 3、ホストのCコンパイラ、隣の `../qmk_firmware`、および `../Mejiro_Engine` のGit作業コピーが必要です。
