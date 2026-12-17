@@ -2,7 +2,7 @@
 
 Mejiro31の有線ファームウェアです。RP2040搭載の31キー基板で、二段圧縮とTap/Holdによる通常入力、内蔵メジロ式、外部Plover HIDを使えます。
 
-RMKの初回正式版は [v0.1.0](https://github.com/JEEBIS27/Mejiro31-Firmware/releases/tag/v0.1.0) です。[Mejiro31 設定スタジオ](https://jeebis27.github.io/Mejiro31/#firmware)では、表示言語に対応したUF2をダウンロードできます。
+RMKの初回正式版は [v0.1.1](https://github.com/JEEBIS27/Mejiro31-Firmware/releases/tag/v0.1.1) です。[Mejiro31 設定スタジオ](https://jeebis27.github.io/Mejiro31/#firmware)では、表示言語に対応したUF2をダウンロードできます。
 
 ## 各言語の初期設定
 
