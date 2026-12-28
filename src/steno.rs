@@ -207,7 +207,7 @@ impl Adapter {
         let Ok(event) = result else { return };
         if self.session.state().mode != self.mode {
             self.session
-                .process("#-n")
+                .process("#-*")
                 .expect("restore configured typing mode");
         }
         match event.kind {
@@ -439,6 +439,9 @@ fn send_operation(key: Key, mode: Mode) {
         Key::ShiftEnd => SHIFT | 0x4d,
         Key::ShiftReturn => SHIFT | 0x28,
         Key::CtrlReturn => CTRL | 0x28,
+        Key::F6 => 0x3f,
+        Key::F7 => 0x40,
+        Key::F8 => 0x41,
         Key::F13 => 0x68,
         Key::F14 => 0x69,
         Key::Shift0 => SHIFT | 0x27,
@@ -504,7 +507,7 @@ extern "C" fn m31_engine_init() {
         core::ptr::copy_nonoverlapping(&INITIAL, engine, 1);
         (*engine)
             .session
-            .process("#-n")
+            .process("#-*")
             .expect("initial romaji mode");
         (*engine).session.set_postfix(true);
     }

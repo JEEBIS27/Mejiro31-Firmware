@@ -244,7 +244,7 @@ async def check(path, all_up):
 
         # QMK issue #6: exercise registered-verb resolution on the RP2040,
         # including the adapter's preview and the resulting Undo.
-        await chord((14, 15, 16, 28, 40, 30, 43, 42, 11), [
+        await chord((14, 15, 16, 40, 42, 11), [
             report for letter in "ganbattekudasai"
             for report in ((0, (ord(letter) - ord("a") + 4,)), ALL_UP)
         ])
@@ -254,6 +254,11 @@ async def check(path, all_up):
             return [report for letter in romaji
                     for report in ((0, (ord(letter) - ord("a") + 4,)), ALL_UP)]
 
+        # Physical # and thumb chords now select conversion functions.
+        for keys, usage in [((0, 30), 63), ((0, 28), 64), ((0, 28, 30), 65)]:
+            await chord(keys, [(0, (usage,)), ALL_UP])
+        await chord((28, 41, 43), pressed("he"))
+        await chord((28, 41, 30, 42), pressed("ka"))
         backspace = [(0, (42,)), ALL_UP]
         await chord((2, 14, 16, 20, 19, 11), pressed("hanasu"))
         await chord((16, 5, 11), backspace + pressed("shiteomou"))

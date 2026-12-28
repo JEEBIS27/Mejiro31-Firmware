@@ -1,0 +1,50 @@
+name: Verify Mejiro31 RMK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/engine-031']
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Mejiro31-Firmware
+      - uses: actions/checkout@v4
+        with:
+          repository: JEEBIS27/qmk_firmware
+          ref: 48dd62741fb87e25a82d87ec48ce43712164b5b0
+          path: qmk_firmware
+      - uses: actions/checkout@v4
+        with:
+          repository: JEEBIS27/Mejiro_Engine
+          ref: 78a6865709df22ec274da05b1316eac0730f9b75
+          path: Mejiro_Engine
+      - uses: astral-sh/setup-uv@v6
+      - name: Prepare tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+          rustup toolchain install 1.98.1 --profile minimal --target thumbv6m-none-eabi
+          cargo install elf2uf2-rs --version 2.2.0 --locked
+      - name: Verify host and HID behavior
+        working-directory: Mejiro31-Firmware
+        run: make test
+      - name: Build three firmware profiles
+        working-directory: Mejiro31-Firmware
+        run: |
+          make build build-en build-all-up
+          sha256sum *.uf2 > SHA256SUMS
+      - name: Boot and exercise both release policies
+        working-directory: Mejiro31-Firmware
+        run: |
+          uv run --script tests/uf2_smoke.py mejiro31-rmk.uf2
+          uv run --script tests/uf2_smoke.py --all-up mejiro31-rmk-all-up.uf2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rmk-uf2
+          path: |
+            Mejiro31-Firmware/*.uf2
+            Mejiro31-Firmware/SHA256SUMS

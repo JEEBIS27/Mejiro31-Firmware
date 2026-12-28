@@ -251,11 +251,11 @@ def steno_cases(positions):
     for chord in ((14,16), (0,), (6,), (6,), (6,), (0,28,11), (14,16)):
         t.chord(*chord)
     t.mode()
-    t.chord(1)  # record an ordinary key between steno strokes
+    t.chord(1)  # ordinary key between steno strokes
     t.mode()
     for chord in ((0,11), (0,28), (6,)):
         t.chord(*chord)
-    yield "repeat-undo-mixed-macro", t.events
+    yield "repeat-undo-retired-macro", t.events
     t = StenoTrace()
     t.mode()
     for chord in ((0,1,2,14,15,3,4,16,5,28,40,41), (14,4), (14,4,16),
