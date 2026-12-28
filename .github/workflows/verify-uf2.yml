@@ -1,8 +1,6 @@
 name: Verify Mejiro31 RMK
 on:
   workflow_dispatch:
-  push:
-    branches: ['release/engine-031']
 permissions:
   contents: read
 jobs:
