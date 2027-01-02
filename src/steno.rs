@@ -195,7 +195,11 @@ impl Adapter {
                 }
                 self.kana_units(stroke, preview.next.pending_sokuon())
             }
-            Request::Repeat if self.history_len > 0 => self.history_units[self.history_len - 1],
+            Request::Repeat if self.history_len > 0 => {
+                // Repeat emits a pending っ before the saved output.
+                self.history_units[self.history_len - 1]
+                    + u32::from(self.session.state().pending_sokuon())
+            }
             Request::Replay(i) => self.macro_units[usize::from(i)],
             _ => 0,
         };

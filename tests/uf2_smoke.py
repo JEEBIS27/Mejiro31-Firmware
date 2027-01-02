@@ -271,6 +271,19 @@ async def check(path, all_up):
         await chord((2, 5, 28, 40, 41, 21, 20), pressed("tsugi"))  # TUntk-KN
         await chord((2, 15, 4, 16, 11), pressed("dekiru"))  # TNIA-*
         await tap(29, 0, 144)
+        # KAtk- defers っ. The first Repeat flushes it, and the next Repeat
+        # copies the whole two-kana result without counting っ a second time.
+        await tap(29, 0, 144)
+        await chord((14, 16, 40, 41), pressed("ka"))
+        await chord((0,), pressed("ltsuka"))
+        await chord((6,), backspace * 2)
+        # Undo restores the pending っ, so the next Repeat must flush it again.
+        await chord((0,), pressed("ltsuka"))
+        await chord((0,), pressed("ltsuka"))
+        await chord((6,), backspace * 2)
+        await chord((6,), backspace * 2)
+        await chord((6,), backspace)
+        await tap(29, 0, 144)
         # Select the external backend using the factory Number-layer binding.
         await edge(29, True)
         await wait_ms(310)
@@ -293,7 +306,7 @@ async def check(path, all_up):
         assert host.plover[-2:] == [b"\x20" + bytes(7), bytes(8)]
         await tap(3, 0, 8)  # Japanese QWERTY E.
         print("PASS: UF2 USB enumeration, 31 keys, normal combos/Tap-Hold, "
-              "internal KA, postfix rewrite/Undo, explicit hikitsugidekiru, "
+              "internal KA, postfix rewrite/Undo, explicit hikitsugidekiru, sokuon Repeat/Undo, "
               "external Plover HID and held-key mode exit")
 
     finally:
