@@ -1206,12 +1206,12 @@ dependencies = [
 
 [[package]]
 name = "mejiro-engine"
-version = "0.3.1"
-source = "git+https://github.com/JEEBIS27/Mejiro_Engine.git?rev=78a6865709df22ec274da05b1316eac0730f9b75#78a6865709df22ec274da05b1316eac0730f9b75"
+version = "0.3.2"
+source = "git+https://github.com/JEEBIS27/Mejiro_Engine.git?rev=ea5eaf39bcc42e876e3252554c1181ff082be4e0#ea5eaf39bcc42e876e3252554c1181ff082be4e0"
 
 [[package]]
 name = "mejiro31-rmk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cc",
  "cortex-m",

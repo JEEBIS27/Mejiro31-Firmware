@@ -264,6 +264,13 @@ async def check(path, all_up):
         await chord((16, 5, 11), backspace + pressed("shiteomou"))
         await chord((6,), backspace * 5 + pressed("su"))
         await tap(29, 0, 144)
+        # Start a fresh phrase. Explicit 引き継ぎ must survive できる without
+        # any Backspace or replacement reports, under either release policy.
+        await tap(29, 0, 144)
+        await chord((2, 14, 4, 28, 40, 41, 21), pressed("hiki"))  # TKIntk-K
+        await chord((2, 5, 28, 40, 41, 21, 20), pressed("tsugi"))  # TUntk-KN
+        await chord((2, 15, 4, 16, 11), pressed("dekiru"))  # TNIA-*
+        await tap(29, 0, 144)
         # Select the external backend using the factory Number-layer binding.
         await edge(29, True)
         await wait_ms(310)
@@ -286,7 +293,8 @@ async def check(path, all_up):
         assert host.plover[-2:] == [b"\x20" + bytes(7), bytes(8)]
         await tap(3, 0, 8)  # Japanese QWERTY E.
         print("PASS: UF2 USB enumeration, 31 keys, normal combos/Tap-Hold, "
-              "internal KA, postfix rewrite/Undo, external Plover HID and held-key mode exit")
+              "internal KA, postfix rewrite/Undo, explicit hikitsugidekiru, "
+              "external Plover HID and held-key mode exit")
 
     finally:
         sim.stop()

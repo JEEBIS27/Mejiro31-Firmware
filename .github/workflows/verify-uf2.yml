@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JEEBIS27/qmk_firmware
-          ref: 48dd62741fb87e25a82d87ec48ce43712164b5b0
+          ref: 39d13fcc5b998db26d6092ff59f67082a5383a2c
           path: qmk_firmware
       - uses: actions/checkout@v4
         with:
           repository: JEEBIS27/Mejiro_Engine
-          ref: 78a6865709df22ec274da05b1316eac0730f9b75
+          ref: ea5eaf39bcc42e876e3252554c1181ff082be4e0
           path: Mejiro_Engine
       - uses: astral-sh/setup-uv@v6
       - name: Prepare tools

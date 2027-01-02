@@ -2,7 +2,9 @@
 
 Mejiro31の有線ファームウェアです。RP2040搭載の31キー基板で、二段圧縮とTap/Holdによる通常入力、内蔵メジロ式、外部Plover HIDを使えます。
 
-現在の配布版は [v0.2.0](https://github.com/JEEBIS27/Mejiro31-Firmware/releases/tag/v0.2.0) です。[Mejiro31 設定スタジオ](https://jeebis27.github.io/Mejiro31/#firmware)では、表示言語に対応したUF2をダウンロードできます。
+v0.2.1 では内蔵メジロ式を Mejiro Engine v0.3.2 に更新し、「引き継ぎできる」と入力したときに「引き継いでできる」に変わる問題を修正しました。
+
+[配布版一覧](https://github.com/JEEBIS27/Mejiro31-Firmware/releases)から各版を選べます。[Mejiro31 設定スタジオ](https://jeebis27.github.io/Mejiro31/#firmware)では、表示言語に対応したUF2をダウンロードできます。
 
 ## 各言語の初期設定
 

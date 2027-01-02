@@ -45,6 +45,7 @@ fn check_studio_options() {
     use std::ffi::c_void;
 
     unsafe extern "C" {
+        fn m31_engine_set_output(eager_sokuon: bool, jis_kana: bool);
         fn m31_configure(
             image: *const u8,
             emit: unsafe extern "C" fn(*mut c_void, u8, u64, bool),
@@ -104,6 +105,37 @@ fn check_studio_options() {
     let default = exercise(0, &[&[29], &[14, 16, 40, 41]]);
     assert_eq!(keys(&default), [144, 14, 4]); // LANG1 and ka; the っ stays pending.
     assert!(!default.iter().any(|event| matches!(event, StenoGap(_))));
+    // Exercise both the complete Studio configuration and the output setter
+    // itself. The latter must also be safe with a deferred っ in the session.
+    for via_studio in [true, false] {
+        let mut input = unsafe { input::Input::new() };
+        let mut image = [0; profile::MAX];
+        profile::factory(&mut image, true);
+        image[10] = 0;
+        unsafe { m31_configure(image.as_ptr(), ignore, std::ptr::null_mut()) };
+        let mut time = 0;
+        let mut stroke = |positions: &[u8]| {
+            let mut events = Vec::new();
+            for down in [true, false] {
+                for &pos in positions {
+                    time += 11;
+                    input.event(pos / 12, pos % 12, down, time, &mut |out| events.push(out));
+                }
+            }
+            keys(&events)
+        };
+        assert_eq!(stroke(&[29]), [144]);
+        assert_eq!(stroke(&[14, 16, 40, 41]), [14, 4]); // かっ with the っ pending
+        for jis in [true, false] {
+            if via_studio {
+                image[10] = if jis { 32 } else { 0 };
+                unsafe { m31_configure(image.as_ptr(), ignore, std::ptr::null_mut()) };
+            } else {
+                unsafe { m31_engine_set_output(false, jis) };
+            }
+            assert_eq!(stroke(&[14, 16]), if jis { vec![23] } else { vec![14, 4] });
+        }
+    }
     let mut image = [0; profile::MAX];
     profile::factory(&mut image, true);
     image[1] |= 2 << 5; // Rank 2 swaps Alt and GUI only.

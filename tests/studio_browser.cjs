@@ -96,14 +96,18 @@ async function exercise(afterCut, profile) {
   el("key-picker-close").click();
   pick("tap-code","KC_F6");
   pick("hold-code","KC_LCTL");
+  await wait(()=>!el("apply-key").disabled,"key picker close");
   el("apply-key").click();
   assert(el("hold-code").value.includes("Ctrl"), "connected firmware default on Mac browser");
-  assert(el("host-detected").textContent.includes(profile === "jp" ? "Apple" : "Linux"), "detected platform");
+  assert(!el("host-detected").hidden, "detected platform option");
   change("host-mode","detected");
   assert(el("host-mode").value === (profile === "jp" ? "mac" : "standard"), "detected mode");
   if (profile === "en") change("host-mode","mac");
-  assert(el("hold-code").value.includes("⌘"), "Mac modifier legend");
-  assert(document.querySelector('[data-logical="1"]').title.includes("Command"), "board tooltip");
+  // The editor describes the assigned key. The board shows its mapped output.
+  const editedKey = document.querySelector('[data-logical="1"]');
+  assert(el("hold-code").value.includes("⌃"), "assigned Mac Control key");
+  assert(editedKey.dataset.tip.includes("Control"), "board tooltip");
+  assert(editedKey.querySelector("small").textContent === "⌘", "mapped Command legend");
   change("mejiro-enabled",true);
   change("timing-hold",220);
   change("first-up",false);
@@ -154,8 +158,10 @@ app.whenReady().then(async () => {
   const win=new BrowserWindow({show:false,webPreferences:{offscreen:true,preload,backgroundThrottling:false}});
   win.webContents.on("console-message", details => console.log("browser", details.message));
   win.webContents.on("render-process-gone", (_event,details) => {console.error(details); app.exit(1);});
-  console.log("Loading local site",origin);
-  await win.loadURL(origin + "/");
+  // Assertions below read Japanese controls for both firmware profiles.
+  const site = origin + "/?lang=ja";
+  console.log("Loading local site",site);
+  await win.loadURL(site);
   async function expectTheme(theme) {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (await win.webContents.executeJavaScript("document.documentElement.dataset.theme") === theme) return;
@@ -176,7 +182,7 @@ app.whenReady().then(async () => {
   await expectTheme("light");
   await selectTheme("dark");
   await expectTheme("dark");
-  await win.loadURL(origin + "/");
+  await win.loadURL(site);
   await expectTheme("dark");
   await selectTheme("system");
   await expectTheme("light");
@@ -184,7 +190,7 @@ app.whenReady().then(async () => {
   console.log("Testing local site");
   await win.webContents.executeJavaScript("("+exercise.toString()+")(false,"+JSON.stringify(profile)+")");
   win.webContents.on("will-prevent-unload", event => event.preventDefault());
-  await win.loadURL(origin + "/");
+  await win.loadURL(site);
   await win.webContents.executeJavaScript("("+exercise.toString()+")(true,"+JSON.stringify(profile)+")");
   console.log("PASS: Chromium Studio save, GPIO unlock, cold boot, edited Tap/Hold and dictionary, both chord/repeat modes, interrupted upload and torn flash commit");
   app.exit(0);

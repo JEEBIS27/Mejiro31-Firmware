@@ -532,12 +532,12 @@ extern "C" fn m31_engine_set_output(eager_sokuon: bool, jis_kana: bool) {
     adapter.session.set_eager_romaji_sokuon(eager_sokuon);
     let mode = if jis_kana { Mode::Jis } else { Mode::Romaji };
     if mode != adapter.mode {
-        adapter.mode = mode;
-        adapter
-            .session
-            .set_typing_mode(mode)
-            .expect("configure typing mode");
+        // A mode change is a history boundary. Clear any deferred っ before
+        // asking the engine to leave Romaji, even outside Studio's full reset.
         adapter.reset();
+        if adapter.session.set_typing_mode(mode).is_ok() {
+            adapter.mode = mode;
+        }
     }
 }
 
